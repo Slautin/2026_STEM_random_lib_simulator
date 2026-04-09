@@ -110,6 +110,8 @@ plot_from_results_gp = _viz.plot_from_results_gp
 posterior_mean_std_blur = _gp.posterior_mean_std_blur
 tile_field_from_first_center = _utils.tile_field_from_first_center
 default_comp_test = _utils.default_comp_test
+save_dict_to_hdf5 = _utils.save_dict_to_hdf5
+load_hdf5_to_dict = _utils.load_hdf5_to_dict
 
 
 __all__ = [
@@ -129,4 +131,6 @@ __all__ = [
     "ExplorationRegionExperiment",
     "tile_field_from_first_center",
     "default_comp_test",
+    "save_dict_to_hdf5",
+    "load_hdf5_to_dict"
 ]
