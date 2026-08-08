@@ -79,6 +79,28 @@ class ParticleSystem:
             return
         self._pca2 = PCA(n_components=2).fit(compositions)
 
+    @staticmethod
+    def simplex_spatial(coords, N_el, cs):
+        """Compositions correlated with real-space position via smooth random fields."""
+        coords = np.asarray(coords)
+        lo, hi = coords.min(0), coords.max(0)
+
+        # one smooth field per element: sum of random Gaussian bumps
+        centers = np.random.uniform(lo, hi, size=(N_el, cs.spatial_K, 2))
+        widths  = np.random.uniform(0.5, 1.5, size=(N_el, cs.spatial_K)) * cs.spatial_scale
+        amps    = np.random.normal(0, 1, size=(N_el, cs.spatial_K))
+
+        d2 = np.sum((coords[:, None, None, :] - centers[None])**2, axis=-1)   # (M, N_el, K)
+        g  = np.sum(amps * np.exp(-0.5 * d2 / widths**2), axis=-1)            # (M, N_el)
+
+        # local mean composition (softmax) -> per-particle Dirichlet
+        logits = cs.spatial_strength * g
+        base = np.exp(logits - logits.max(1, keepdims=True))
+        base /= base.sum(1, keepdims=True)
+        alpha = cs.spatial_conc * base + cs.alpha_floor
+
+        return np.vstack([np.random.dirichlet(a) for a in alpha])
+
     
     def project_to_2d(self, compositions=None):
         if compositions is None:
@@ -113,33 +135,61 @@ class ParticleSystem:
         np.random.shuffle(idx)
         return idx
     
+    # def generate_library(self, real_space, comb_space, N=100):
+    #     if comb_space.sampling == "grid":
+    #         comps = self.simplex_grid(len(self.elements), comb_space.step)
+    #         idx = self.sample_indices(np.arange(len(comps)), N)
+    #         self.compositions = comps[idx]
+    #     elif comb_space.sampling == "random":
+    #         self.compositions = self.simplex_random(len(self.elements), N)
+    #     elif comb_space.sampling == "dirichlet":
+    #         self.compositions = self.simplex_dirichlet(len(self.elements), N, alpha=comb_space.alpha)
+    #     else:
+    #         raise ValueError("Unknown comb_space.sampling")
+
+    #     self.fit_projection(self.compositions)
+    #     self.cs_coords = self.project_to_2d(self.compositions)
+
+    #     radii = np.random.normal(real_space.size_mu, real_space.size_sigma, N)
+    #     radii = np.clip(radii, 0.0, None)
+
+    #     if real_space.distr == "uniform":
+    #         proposal_fn = lambda n: self.sample_uniform_circle(real_space.radius, n)
+    #     elif real_space.distr == "uniform_square":
+    #         proposal_fn = lambda n: self.sample_uniform_square(real_space.half_size, n)
+    #     else:
+    #         raise ValueError("Unknown real_space.distr")
+
+    #     self.coords = self.place_nonoverlapping(proposal_fn, radii)
+    #     self.sizes = radii
+
     def generate_library(self, real_space, comb_space, N=100):
-        if comb_space.sampling == "grid":
-            comps = self.simplex_grid(len(self.elements), comb_space.step)
-            idx = self.sample_indices(np.arange(len(comps)), N)
-            self.compositions = comps[idx]
-        elif comb_space.sampling == "random":
-            self.compositions = self.simplex_random(len(self.elements), N)
-        elif comb_space.sampling == "dirichlet":
-            self.compositions = self.simplex_dirichlet(len(self.elements), N, alpha=comb_space.alpha)
-        else:
-            raise ValueError("Unknown comb_space.sampling")
-
-        self.fit_projection(self.compositions)
-        self.cs_coords = self.project_to_2d(self.compositions)
-
-        radii = np.random.normal(real_space.size_mu, real_space.size_sigma, N)
-        radii = np.clip(radii, 0.0, None)
-
+        # --- real space FIRST (spatial mode needs coords) ---
+        radii = np.clip(np.random.normal(real_space.size_mu, real_space.size_sigma, N), 0.0, None)
         if real_space.distr == "uniform":
             proposal_fn = lambda n: self.sample_uniform_circle(real_space.radius, n)
         elif real_space.distr == "uniform_square":
             proposal_fn = lambda n: self.sample_uniform_square(real_space.half_size, n)
         else:
             raise ValueError("Unknown real_space.distr")
-
         self.coords = self.place_nonoverlapping(proposal_fn, radii)
         self.sizes = radii
+
+        # --- compositions ---
+        if comb_space.sampling == "grid":
+            comps = self.simplex_grid(len(self.elements), comb_space.step)
+            self.compositions = comps[self.sample_indices(np.arange(len(comps)), N)]
+        elif comb_space.sampling == "random":
+            self.compositions = self.simplex_random(len(self.elements), N)
+        elif comb_space.sampling == "dirichlet":
+            self.compositions = self.simplex_dirichlet(len(self.elements), N, alpha=comb_space.alpha)
+        elif comb_space.sampling == "spatial":
+            self.compositions = self.simplex_spatial(self.coords, len(self.elements), comb_space)
+        else:
+            raise ValueError("Unknown comb_space.sampling")
+
+        self.fit_projection(self.compositions)
+        self.cs_coords = self.project_to_2d(self.compositions)
 
 
     # -----------------------------

@@ -82,6 +82,7 @@ from . import spaces as _spaces
 from . import microscope as _microscope
 from . import experiment as _experiment
 from . import region_experiment as _r_experiment
+from . import exhaustive_region_experiment as _ex_experiment
 from . import viz as _viz
 from . import gp as _gp
 from . import utils as _utils
@@ -100,6 +101,9 @@ ExperimentConfig = _experiment.ExperimentConfig
 
 ExperimentRegionConfig = _r_experiment.ExperimentRegionConfig
 ExplorationRegionExperiment = _r_experiment.ExplorationRegionExperiment
+
+ExperimentExhaustiveRegionConfig = _ex_experiment.ExperimentExhaustiveRegionConfig
+ExhaustiveRegionExperiment = _ex_experiment.ExhaustiveRegionExperiment
 
 
 plot_triplex = _viz.plot_triplex
@@ -129,6 +133,8 @@ __all__ = [
     "posterior_mean_std_blur",
     "ExperimentRegionConfig",
     "ExplorationRegionExperiment",
+    "ExperimentExhaustiveRegionConfig",
+    "ExhaustiveRegionExperiment",
     "tile_field_from_first_center",
     "default_comp_test",
     "save_dict_to_hdf5",

@@ -41,6 +41,16 @@ class ExperimentRegionConfig:
     region_min_points: int = 10   # if ROI too small, expand / fallback
     merge_regions: bool = False    # True: union of regions; False: replace active set
 
+    # --- V_switch candidate restriction ---
+    # "all": score every stage tile (original behavior).
+    # "nn2": score only unvisited tiles in the NN + NNN rings of the current tile,
+    #        expanding ring by ring if all of them are already visited.
+    switch_candidates: str = "nn2"
+
+    # number of MC iterations per candidate tile in V_switch
+    # (total MC work per step = n_mc * number of candidate tiles)
+    n_mc: int = 200
+
     #acq
     acq_name: str = "mu"   # "mu" | "mv" - max variance | "ucb" | "ei"
     normalize_acq: bool = False
@@ -80,6 +90,10 @@ class ExplorationRegionExperiment:
         self.stage_centers = _center
         self.stage_areas = _areas
         self.stage_mask = _mask
+
+        # index (into stage_centers) of the tile currently under the beam;
+        # needed to define the NN/NNN rings for switch candidates
+        self.current_tile: int = int(np.where(_mask)[0][0])
 
         # --- caches / state ---
         self.meas_comp: Optional[np.ndarray] = None   # (M,D) with NaNs for unmeasured
@@ -307,6 +321,7 @@ class ExplorationRegionExperiment:
                                     half_size=self.cfg.region_half_size)
             self.stage_mask[max_ind] = True
             self.ref_loc = self.stage_centers[max_ind].copy()
+            self.current_tile = int(max_ind)  # keep NN/NNN rings anchored to the new FOV
              #in the new active region
         self._select_next()
             
@@ -338,7 +353,60 @@ class ExplorationRegionExperiment:
         self.norm_unc = make_norm(self.std_test)
   
 
-    def score_stage_regions(self, lambda_nov=0, n_mc=200,):
+    def _candidate_tiles(self) -> np.ndarray:
+        """
+        Tiles whose V_switch is worth computing (indices into stage_centers).
+
+        "all": every tile — original, fully exhaustive behavior.
+        "nn2": only *unvisited* tiles within the NN + NNN rings of the current
+               tile. Rationale: in a real experiment the operator picks the next
+               FOV among the nearby ones almost at random, so there is no point
+               spending MC budget on tiles far across the sample. The V_switch
+               math itself stays fully general (independent per-tile MC, no
+               uniform-density assumption) — we only shrink the candidate list.
+
+        LOGIC CHECK (ring threshold):
+        Full-tile centers of ring r sit at Chebyshev distance 2*r*h from the
+        current center; boundary-clipped tiles of ring r+1 are shifted inward by
+        up to (but strictly less than) h, i.e. they lie strictly beyond
+        (2r+1)*h. A threshold of (2r+1)*h therefore includes all of rings
+        1..r (clipped or not) and excludes ring r+1. r=2 -> NN + NNN.
+
+        LOGIC CHECK (fallback):
+        If every tile in rings <= 2 is already visited, we expand r ring by ring
+        until an unvisited tile appears — otherwise v_switch would be all -inf
+        and the experiment could never switch FOV again. Returns an empty array
+        only when the whole stage has been visited.
+        """
+        K = len(self.stage_centers)
+        mode = getattr(self.cfg, "switch_candidates", "all")
+
+        if mode == "all":
+            return np.arange(K)
+        if mode != "nn2":
+            raise ValueError("switch_candidates must be 'all' or 'nn2'.")
+
+        unvisited = np.where(~self.stage_mask)[0]
+        if unvisited.size == 0:
+            return unvisited  # nothing left anywhere
+
+        h = float(self.cfg.region_half_size)
+        c0 = self.stage_centers[self.current_tile]
+        # Chebyshev distance of every unvisited tile center to the current one
+        cheb = np.max(np.abs(self.stage_centers[unvisited] - c0[None, :]), axis=1)
+
+        r = 2  # start with NN + NNN
+        while True:
+            cand = unvisited[cheb <= (2 * r + 1) * h]
+            if cand.size > 0:
+                return cand
+            r += 1  # all near rings visited -> widen the search
+
+    def score_stage_regions(self, lambda_nov=0, n_mc=None,):
+        # n_mc: explicit argument wins, otherwise take it from the config
+        if n_mc is None:
+            n_mc = int(getattr(self.cfg, "n_mc", 200))
+
         if self.active_idx is not None:
             n_total = len(self.active_idx)
         else:
@@ -349,15 +417,23 @@ class ExplorationRegionExperiment:
 
         v_stay = self.m.V_stay(n_total, n_measured, acq)
 
+        # restrict the (expensive) per-tile MC to the candidate tiles only
+        cand = self._candidate_tiles()
+        if cand.size == 0:
+            # whole stage visited: no switch possible, keep shapes for callers
+            return np.full(len(self.stage_centers), -np.inf, dtype=float)
+
         _, cost_move_nr = self.m.stage_cost(
             self.ref_loc,
-            self.stage_centers,
+            self.stage_centers[cand],
             model=self.cfg.stage_model,
             alpha=self.cfg.alpha,
             t0=self.cfg.t0_stage,
             free_d = self.cfg.free_d,
             ref_point=self.ref_loc,
         )
+        # stage_cost squeezes a single point to a scalar -> keep it (1,) shaped
+        cost_move_nr = np.atleast_1d(np.asarray(cost_move_nr, float))
 
         # choose which acquisition to use
         acq_name = getattr(self.cfg, "acq_name", "mu")
@@ -377,11 +453,10 @@ class ExplorationRegionExperiment:
             raise ValueError(f"Unknown acq_name='{acq_name}'")
         
         comp_sampler = lambda N: self.ps.simplex_random(len(self.ps.elements), N)
-        areas = self.stage_areas#[self.stage_mask]
-        rho0 = n_total/areas[-1]
-        #rho = np.full_like(self.stage_areas, rho0)
-        
-        v_switch = self.m.V_switch(
+        areas = self.stage_areas
+        rho0 = n_total / areas[self.current_tile]
+
+        v_switch_cand = self.m.V_switch(
             gp = self.gp,
             V_stay = v_stay,
             t_meas = self.cfg.t_eels,
@@ -390,13 +465,22 @@ class ExplorationRegionExperiment:
             alpha = self.cfg.alpha,
             acq_fn = acq_f,
             comp_sampler = comp_sampler,
-            area = areas,
+            area = areas[cand],
             rho = rho0,
             d0 = 2*(2**0.5)*self.cfg.stage_limit,
             seen_comps = self.meas_comp[self.idx],
             lambda_nov = lambda_nov,
             n_mc = n_mc
             )
+
+        # LOGIC CHECK (scatter back to full tiling):
+        # callers index v_switch with stage_mask / argmax over ALL tiles, so we
+        # return a full-length array with -inf for non-candidates. -inf can never
+        # win argmax nor pass the `> 0` switch test, so downstream logic is
+        # unchanged; with switch_candidates="all" this reproduces the original
+        # result exactly.
+        v_switch = np.full(len(self.stage_centers), -np.inf, dtype=float)
+        v_switch[cand] = np.atleast_1d(np.asarray(v_switch_cand, float))
         return v_switch
     
     def _select_next(self):
@@ -502,6 +586,7 @@ class ExplorationRegionExperiment:
                                      half_size=self.cfg.region_half_size)
              self.stage_mask[max_ind] = True
              self.ref_loc = self.stage_centers[max_ind].copy()
+             self.current_tile = int(max_ind)  # keep NN/NNN rings anchored to the new FOV
               #in the new active region
         self._select_next()
 
@@ -521,6 +606,9 @@ class ExplorationRegionExperiment:
             "elements": self.ps.elements,
             "n_iter": self.cfg.n_iter,
             "t_eds": self.cfg.t_eds,
+            "t_eels": self.cfg.t_eels,
+            "t0_stage":self.cfg.t0_stage,
+            "stage_speed": self.m.stage_speed,
             "n_seeds": self.cfg.n_seeds,
             "idx": self.idx.copy(),
             "active_idx": self.active_idx.copy() if self.active_idx is not None else None,
