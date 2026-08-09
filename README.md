@@ -1,7 +1,7 @@
 # STEM Random Library Simulator
 
 
-Supporting codes for the **"Accelerated Materials Discovery through Random-Library Exploration by Automated Scanning Transmission Electron Microscopy" **
+Supporting codes for the **"Accelerated Materials Discovery through Random-Library Exploration by Automated Scanning Transmission Electron Microscopy"**
 
 
 ***Boris Slautin**, Kamyar Barakati, Utkarsh Pratiush, Christopher D. Lowe, 
