@@ -1,4 +1,10 @@
 # STEM Random Library Simulator
+Supporting codes for the "Accelerated Materials Discovery through Random-Library Exploration by Automated Scanning Transmission Electron Microscopy" 
+
+Boris Slautin,* Kamyar Barakati, Utkarsh Pratiush, Christopher D. Lowe, 
+Catherine C. Bodinger, Brandi M. Cossairt, Mahshid Ahmadi, Austin Houston,
+Timur Bazhirov, Jaehyung Lee, Kamal Choudhary, Gerd Duscher, Sergei Kalinin
+
 
 Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle libraries. The repo compares a FOV-constrained, cost-aware Bayesian optimization policy against an exhaustive region-by-region baseline under a realistic acquisition-time budget, mapping where active learning outperforms exhaustive measurement.
 
@@ -8,7 +14,7 @@ Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle librar
 
 - **`notebooks/simulator.ipynb`** — main article. Library generation, microscope/time model, and exploration runs with the cost-aware BO policy.
 - **`notebooks/cost_aware_VS_exhaustive.ipynb`** — supplementary. Parameter sweep (t_EDS × t_EELS × library seeds) comparing BO vs exhaustive strategies; produces the difference maps and trace figures.
--  **`notebooks/cost_aware_VS_exhaustive.ipynb`** — Google Colab notebook with the codes for the V. Experimental Feasibility section.
+-  **`notebooks/feasibility_identification_SAM&classification.ipynb`** — Google Colab notebook with codes for the SAM assisted particle identification and classfication
 
 ## Structure
 
