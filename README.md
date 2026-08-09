@@ -9,8 +9,7 @@ Catherine C. Bodinger, Brandi M. Cossairt, Mahshid Ahmadi, Austin Houston,
 Timur Bazhirov, Jaehyung Lee, Kamal Choudhary, Gerd Duscher, Sergei Kalinin*
 
 
-Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle libraries. The repo compares a FOV-constrained, cost-aware Bayesian optimization policy against an exhaustive region-by-region baseline under a realistic acquisition-time budget, mapping where active learning outperforms exhaustive measurement.
-
+Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle libraries. 
 
 
 ## Main notebooks
