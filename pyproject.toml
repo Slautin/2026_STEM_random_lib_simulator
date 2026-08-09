@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "STEM-simulator"
+version = "1.0.1"
+description = "Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle libraries (cost-aware BO vs exhaustive baseline)"
+readme = "README.md"
+
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "torch>=2.0",
+    "gpytorch>=1.11",
+    "botorch>=0.10",
+    "scikit-learn>=1.3",
+    "h5py>=3.9",
+]
+
+[project.optional-dependencies]
+notebooks = [
+    "jupyter",
+    "ipython",
+    "imageio>=2.31",
+]
+# feasibility_identification_SAM&classification.ipynb (Google Colab workflow)
+sam = [
+    "scipy>=1.11",
+    "opencv-python",
+    "tifffile",
+    "requests",
+    "sidpy",
+    "pyTEMlib",
+    "segment-anything",
+]
+
+[project.urls]
+Repository = "https://github.com/Slautin/2026_STEM_random_lib_simulator"
+
+[tool.setuptools]
+packages = ["STEM_simulator"]
+
+[tool.setuptools.package-data]
+STEM_simulator = ["*.json"]
