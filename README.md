@@ -1,9 +1,12 @@
 # STEM Random Library Simulator
-Supporting codes for the "Accelerated Materials Discovery through Random-Library Exploration by Automated Scanning Transmission Electron Microscopy" 
 
-Boris Slautin,* Kamyar Barakati, Utkarsh Pratiush, Christopher D. Lowe, 
+
+Supporting codes for the **"Accelerated Materials Discovery through Random-Library Exploration by Automated Scanning Transmission Electron Microscopy" **
+
+
+***Boris Slautin**, Kamyar Barakati, Utkarsh Pratiush, Christopher D. Lowe, 
 Catherine C. Bodinger, Brandi M. Cossairt, Mahshid Ahmadi, Austin Houston,
-Timur Bazhirov, Jaehyung Lee, Kamal Choudhary, Gerd Duscher, Sergei Kalinin
+Timur Bazhirov, Jaehyung Lee, Kamal Choudhary, Gerd Duscher, Sergei Kalinin*
 
 
 Simulation of autonomous STEM-EELS/EDS exploration of random nanoparticle libraries. The repo compares a FOV-constrained, cost-aware Bayesian optimization policy against an exhaustive region-by-region baseline under a realistic acquisition-time budget, mapping where active learning outperforms exhaustive measurement.
